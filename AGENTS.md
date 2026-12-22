@@ -4,7 +4,7 @@ Instructions for AI coding agents and contributors working on this repository.
 
 ## Project overview
 
-REST API built with Go 1.22, Fiber v2, and SQLite (`modernc.org/sqlite`, pure Go, no CGO).
+REST API built with Go 1.27, Fiber v2, and SQLite (`modernc.org/sqlite`, pure Go, no CGO).
 
 Architecture:
 

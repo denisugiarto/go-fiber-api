@@ -1,6 +1,6 @@
 # go-fiber-api
 
-REST API book CRUD dengan Go 1.22, Fiber v2, dan SQLite (`modernc.org/sqlite`, pure Go tanpa CGO).
+REST API book CRUD dengan Go 1.27, Fiber v2, dan SQLite (`modernc.org/sqlite`, pure Go tanpa CGO).
 
 ## Fitur
 
