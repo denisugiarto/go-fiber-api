@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 )
@@ -51,5 +52,41 @@ func TestOpenInvalidPath(t *testing.T) {
 	if err == nil {
 		_ = db.Close()
 		t.Fatal("Open() error = nil, want error")
+	}
+}
+
+func TestBackupTo(t *testing.T) {
+	ctx := context.Background()
+	db, err := Open(ctx, "file:"+filepath.Join(t.TempDir(), "source.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.ExecContext(ctx, "INSERT INTO books (title, author) VALUES (?, ?)", "Go", "Gopher"); err != nil {
+		t.Fatalf("insert book: %v", err)
+	}
+
+	destination := filepath.Join(t.TempDir(), "backup.db")
+	if err := BackupTo(ctx, db, destination); err != nil {
+		t.Fatalf("BackupTo() error = %v", err)
+	}
+
+	backupDB, err := sql.Open("sqlite", "file:"+destination)
+	if err != nil {
+		t.Fatalf("open backup: %v", err)
+	}
+	defer func() { _ = backupDB.Close() }()
+
+	var count int
+	if err := backupDB.QueryRowContext(ctx, "SELECT COUNT(*) FROM books").Scan(&count); err != nil {
+		t.Fatalf("count backup books: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("backup books count = %d, want 1", count)
+	}
+
+	if err := BackupTo(ctx, db, ""); err == nil {
+		t.Fatal("BackupTo() empty destination error = nil, want error")
 	}
 }

@@ -1,0 +1,9 @@
+.git
+.github
+bin
+backups
+*.db
+*.db-shm
+*.db-wal
+.env
+coverage.out
