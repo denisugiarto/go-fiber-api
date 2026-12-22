@@ -1,4 +1,4 @@
-.PHONY: run build test test-race vet lint fmt tidy
+.PHONY: run build backup test test-race vet lint fmt tidy
 
 BINARY := bin/api
 
@@ -7,6 +7,10 @@ run:
 
 build:
 	go build -o $(BINARY) ./cmd/api
+	go build -o bin/dbbackup ./cmd/dbbackup
+
+backup:
+	go run ./cmd/dbbackup -out ./backups
 
 test:
 	go test ./...
@@ -17,9 +21,9 @@ test-race:
 vet:
 	go vet ./...
 
-lint:
-	go vet ./...
-	@if command -v golangci-lint >/dev/null 2>&1; then golangci-lint run; else echo "golangci-lint not installed; skipping"; fi
+lint: vet
+	@command -v golangci-lint >/dev/null 2>&1 || (echo "golangci-lint not installed; install with: go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.61.0" && exit 1)
+	golangci-lint run
 
 fmt:
 	gofmt -s -w .

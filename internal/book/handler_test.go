@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/denzord/go-fiber-api/internal/httpapi"
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -20,7 +21,12 @@ func newTestApp(t *testing.T) (*fiber.App, Repository) {
 
 	repo := NewRepository(openTestDB(t))
 	app := fiber.New()
-	NewHandler(repo, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(app)
+	handler := NewHandler(repo, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	app.Get("/api/v1/book", handler.GetBooks)
+	app.Get("/api/v1/book/:id", handler.GetBook)
+	app.Post("/api/v1/book", handler.NewBook)
+	app.Put("/api/v1/book/:id", handler.UpdateBook)
+	app.Delete("/api/v1/book/:id", handler.DeleteBook)
 	return app, repo
 }
 
@@ -125,15 +131,16 @@ func TestNewBookValidation(t *testing.T) {
 	app, _ := newTestApp(t)
 
 	cases := []struct {
-		name string
-		body any
+		name     string
+		body     any
+		wantCode string
 	}{
-		{"missing title", Input{Author: "Someone"}},
-		{"blank title", Input{Title: "   ", Author: "Someone"}},
-		{"missing author", Input{Title: "Some Book"}},
-		{"malformed json", `{"title": `},
-		{"wrong field type", `{"title": 123, "author": "Someone"}`},
-		{"title too long", Input{Title: strings.Repeat("a", MaxTitleLength+1), Author: "Someone"}},
+		{"missing title", Input{Author: "Someone"}, httpapi.CodeValidationError},
+		{"blank title", Input{Title: "   ", Author: "Someone"}, httpapi.CodeValidationError},
+		{"missing author", Input{Title: "Some Book"}, httpapi.CodeValidationError},
+		{"malformed json", `{"title": `, httpapi.CodeInvalidRequest},
+		{"wrong field type", `{"title": 123, "author": "Someone"}`, httpapi.CodeInvalidRequest},
+		{"title too long", Input{Title: strings.Repeat("a", MaxTitleLength+1), Author: "Someone"}, httpapi.CodeValidationError},
 	}
 
 	for _, tc := range cases {
@@ -142,8 +149,12 @@ func TestNewBookValidation(t *testing.T) {
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Fatalf("status = %d, want %d, body = %s", resp.StatusCode, http.StatusBadRequest, body)
 			}
-			if !strings.Contains(body, `"error"`) {
-				t.Fatalf("body = %q, want JSON error", body)
+			var errResp httpapi.ErrorResponse
+			if err := json.Unmarshal([]byte(body), &errResp); err != nil {
+				t.Fatalf("decode error response: %v", err)
+			}
+			if errResp.Code != tc.wantCode || errResp.Error == "" {
+				t.Fatalf("error response = %+v, want code %q and non-empty message", errResp, tc.wantCode)
 			}
 		})
 	}
@@ -281,13 +292,21 @@ func (failingRepository) List(context.Context, ListParams) ([]Book, int, error) 
 
 func TestInternalErrorIsNotLeaked(t *testing.T) {
 	app := fiber.New()
-	NewHandler(failingRepository{}, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(app)
+	handler := NewHandler(failingRepository{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	app.Get("/api/v1/book", handler.GetBooks)
 
 	resp, body := doRequest(t, app, http.MethodGet, "/api/v1/book", nil)
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusInternalServerError)
 	}
-	if body != `{"error":"internal server error"}` {
-		t.Fatalf("body = %q, want generic error", body)
+	var errResp httpapi.ErrorResponse
+	if err := json.Unmarshal([]byte(body), &errResp); err != nil {
+		t.Fatalf("decode error response: %v", err)
+	}
+	if errResp.Error != "internal server error" || errResp.Code != httpapi.CodeInternalError {
+		t.Fatalf("error response = %+v, want generic internal error", errResp)
+	}
+	if strings.Contains(body, "exploded") {
+		t.Fatalf("body leaked internal error: %q", body)
 	}
 }

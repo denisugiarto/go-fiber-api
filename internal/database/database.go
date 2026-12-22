@@ -121,3 +121,14 @@ func applyMigration(ctx context.Context, db *sql.DB, name, script string) error 
 	}
 	return nil
 }
+
+// BackupTo writes a consistent copy of the database to destination using VACUUM INTO.
+func BackupTo(ctx context.Context, db *sql.DB, destination string) error {
+	if destination == "" {
+		return errors.New("backup destination is required")
+	}
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", destination); err != nil {
+		return fmt.Errorf("backup database: %w", err)
+	}
+	return nil
+}
